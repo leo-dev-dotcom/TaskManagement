@@ -1,45 +1,83 @@
-/**
- * Sample React Native App
- * https://github.com/facebook/react-native
- *
- * @format
- */
+import notifee, { EventType } from '@notifee/react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, StatusBar, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import Toast from 'react-native-toast-message';
+import { Provider } from 'react-redux';
+import { store } from './src/app/store';
+import { setupFirebase } from './src/config/firebase';
+import RootNavigation from './src/navigation';
+import { navigate } from './src/navigation/NavigationService';
+import { useTheme } from './src/theme/useTheme';
 
-import { NewAppScreen } from '@react-native/new-app-screen';
-import { StatusBar, StyleSheet, useColorScheme, View } from 'react-native';
-import {
-  SafeAreaProvider,
-  useSafeAreaInsets,
-} from 'react-native-safe-area-context';
+function AppContent() {
+  const { isDark, colors } = useTheme();
+  const [isFirebaseReady, setIsFirebaseReady] = useState(false);
 
-function App() {
-  const isDarkMode = useColorScheme() === 'dark';
+  useEffect(() => {
+    async function initialize() {
+      await setupFirebase();
+
+      // Request notification permissions by default
+      await notifee.requestPermission();
+
+      // Handle cold start notification
+      const initialNotification = await notifee.getInitialNotification();
+      if (initialNotification && initialNotification.notification) {
+        const taskId = initialNotification.notification.id;
+        if (taskId) {
+          setTimeout(() => navigate('TaskDetail', { taskId }), 1000);
+        }
+      }
+
+      setIsFirebaseReady(true);
+    }
+    initialize();
+
+    // Handle foreground events
+    return notifee.onForegroundEvent(({ type, detail }) => {
+      if (type === EventType.PRESS && detail.notification) {
+        const taskId = detail.notification.id;
+        if (taskId) {
+          navigate('TaskDetail', { taskId });
+        }
+      }
+    });
+  }, []);
+
+  if (!isFirebaseReady) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          justifyContent: 'center',
+          alignItems: 'center',
+          backgroundColor: colors.background,
+        }}
+      >
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
 
   return (
     <SafeAreaProvider>
-      <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
-      <AppContent />
+      <StatusBar
+        barStyle={isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={colors.background}
+      />
+      <RootNavigation />
+      <Toast />
     </SafeAreaProvider>
   );
 }
 
-function AppContent() {
-  const safeAreaInsets = useSafeAreaInsets();
-
+function App() {
   return (
-    <View style={styles.container}>
-      <NewAppScreen
-        templateFileName="App.tsx"
-        safeAreaInsets={safeAreaInsets}
-      />
-    </View>
+    <Provider store={store}>
+      <AppContent />
+    </Provider>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-});
 
 export default App;
